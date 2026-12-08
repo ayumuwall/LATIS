@@ -2,6 +2,8 @@
 
 現行の [Spec](v0.3.0/LATIS_Spec.md) と [API](v0.3.0/LATIS_API.md) を基準に、P0とP1の構造的な契約と、LLMの行動に関する受け入れを分けて追跡する。作業の進捗は [タスク管理票](TASKS.ja.md) で管理する。
 
+**2026-11-07の承認仕様改訂：** Spec §9.3・API §11.3は、DBへの追加・変更前のユーザー承認を呼出元の必須契約とした。Spec/API/Operation/Guideと開始指示へ反映済み。既存のJSON項目とCoreの機械検査は維持し、承認対話・承認参照の真実性は呼出元が担う。このフローの新しいLLM受け入れは未実施で、下記M3/M5等の過去結果を合格の根拠へ流用しない。残作業は管理票のAPPROVAL-02。
+
 ## 判定の単位
 
 M1では入力・出力・保存・変更検知のP0コア契約を、M2ではP1の子孫Scope検索・Markdown投影を、自動テストと実CLIで確認した。M3では `claude -p --safe-mode --model claude-opus-5-5 --effort high` で16ケースを実行し、操作・DB・現物と自然文を確認した。ケースごとの実施範囲と結果は [M3検証記録](M3_VERIFICATION.ja.md) にまとめる。Pythonによる既定シナリオとLLMの利用結果は別に記録する。
@@ -57,6 +59,7 @@ M5では同一のコア・Guide・利用試験基盤によるPython123件と隔�
 | API §8.4 | 既定値、集合の重複排除・順序、原文とsource_refsの順序、JSONとSHA-256、execution_contextの省略と空オブジェクト | canonical、digest、change_set、record | C20、C29、正規化fixtureとEのCLI照合 |
 | API §8.5 | 取得順と全inclusion_reasons、打ち切り、次の取得候補、保存された競合・古い判断の診断 | engine._consult | C15、C27、E:A16 |
 | Spec §9.3〜9.4、API §9.1〜9.2・9.4 | authority_ref、理由、resolutions、readyの申告、未解決時の拒否、判断前と反映後の版の保存 | record、_write、write_commit | C29、E:E12、UNRESOLVED_DECISIONテスト。授権・意味の判断はM3 |
+| Spec §9.3、API §7.1・§9.1〜9.2・§11.3（2026-11-07改訂） | 登録内容の提示、明示承認、承認前の保存禁止、承認参照の記録、同じ内容への承認再利用 | 呼出元LLM・クライアント、Operation/Guide/開始指示 | 文書の整合確認済み。新しいLLM受け入れはAPPROVAL-02で未実施 |
 | API §9.3・§10.2 | 冪等性→basisの対応→expected版→basis refs→変更範囲→最終構造の検査順 | engine._write、_check_changes | C17、C32、E:A09、履歴不足・古い証拠のテスト |
 | Spec §10、API §10.1〜10.3 | before/after、所属移動・撤回、Scope内のacceptedに接続する確定関係、priorityのみ・候補・別Scopeの扱い、未分類変更の通知 | engine._check_changes、membership_changes | C18、C19、E:A10/A11/A17/A22 |
 | API §10.4・§13 | 再照合先・現在版・差分、履歴不足、固定subjectの差分、エラー時に部分反映しないこと | _write、_check_changes、_simulate | C17、C32、E:A14/E08、BASIS_UNAVAILABLEテスト |

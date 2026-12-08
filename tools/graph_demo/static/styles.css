@@ -60,7 +60,11 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,32%);min-heig
 .rows{overflow:auto;flex:1;min-height:0;scrollbar-gutter:stable}
 .scope-row{border-bottom:1px solid var(--line);background:#e7e6e0;min-height:36px;align-items:center}
 .scope-row.selected{background:var(--white);box-shadow:inset 4px 0 var(--ink)}
-.scope-toggle{border:0;background:none;text-align:left;padding:8px 16px;font-weight:600;line-height:1.4}
+.scope-row:not([data-scope-id=""]){cursor:pointer}
+.scope-heading{display:flex;align-items:stretch;min-width:0}
+.scope-toggle{border:0;background:none;text-align:center;padding:8px 5px;min-width:28px;flex-shrink:0;font-weight:600;line-height:1.4}
+.scope-select,.scope-label{border:0;background:none;color:inherit;text-align:left;padding:8px 4px;font-weight:600;line-height:1.4;min-width:0;overflow-wrap:anywhere}
+.scope-select{flex:1}
 .scope-count{font:11px var(--mono);color:var(--muted)}
 .scope-row>span:last-child{font-size:11px;color:var(--muted);padding-right:12px}
 .data-row{min-height:54px;border-bottom:1px solid var(--line);align-items:stretch;position:relative}

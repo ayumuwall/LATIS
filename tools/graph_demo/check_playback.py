@@ -132,7 +132,7 @@ def run(source, output, recording=None):
                 page.locator("#return-live").click()
                 page.evaluate("window.delayLive=false")
                 expect(page.locator("#mode")).to_have_text("LIVE",timeout=6000)
-                expect(page.locator(".data-row .badge")).to_have_count(0)
+                expect(page.locator(".data-row.changed")).to_have_count(0)
                 check("LIVE復帰で過去の確定を再演しない")
                 page.screenshot(path=str(output / "live.png"))
 

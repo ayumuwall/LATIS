@@ -98,7 +98,10 @@
     const text = `${number} ${node.title} ${node.body}`.normalize("NFKC").toLocaleLowerCase();
     return terms.every(term => /^(?:a|p|i|r|q|s|ar|t)-[1-9][0-9]*$/.test(term) ? number === term : text.includes(term));
   }
-  const api = {active, validate, transition, groups, contexts, textDiff, displayNumber, matchesQuery};
+  function records(data, terms = [], showAll = true) {
+    return data.nodes.filter(node => node.kind !== "scope" && (showAll || node.lifecycle === "accepted") && matchesQuery(data,node,terms));
+  }
+  const api = {active, validate, transition, groups, contexts, textDiff, displayNumber, matchesQuery, records};
   if (typeof module !== "undefined") module.exports = api;
   else root.ExplorerModel = api;
 })(globalThis);

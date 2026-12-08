@@ -4,6 +4,8 @@
 **作成日:** 2026-11-04（日本時間）  
 **状態:** 初期実装の規範的な操作契約。HTTP表記はCLI等へ写像でき、HTTPサーバーの起動自体を必須としない。
 
+**2026-11-07改訂:** Spec §9.3に基づく記録前の明示承認を、すべての呼出元の必須契約とする（§11.3）。JSONの項目・型・保存形式は変更しない。対話の実施と承認参照の真実性は呼出元が担い、Coreが承認者を認証するAPIを追加したものではない。
+
 ## 1. 対象と読み方
 
 本版は、反復探索、途中状態の保存、照合、原子的な反映を実装するための契約である。従来の実験APIから変更を含む。DBスキーマの名前とHTTPの形を同一にする必要はないが、操作の効果・検査・返却情報は維持する。
@@ -469,6 +471,8 @@ candidateからconfirmedへ移すときは新規確認としてbasis_refsを生�
 
 未整理の原文、提案、問い、候補関係を保存する。新規Scopeの作成も可能にする。意味を整理する前に記録できる入口である。
 
+呼出元は§11.3の提示・承認を終えてから呼び出し、record.source_refsに承認の出所を含める。未承認の草稿や採番目的の保存は行わない。
+
 Requestはchange_set、record、idempotency_keyを必須とする。recordはactor、reasonを必須とし、source_refsは文字列配列で既定[]、principal_refsは空でない文字列の集合で既定[]。任意のexecution_contextは§4.4に従う。recordのそれ以外のキーは拒否する。principal_refsはノードID参照ではなく、許可や同意を機械検証するものでもない。
 
 ```json
@@ -488,7 +492,7 @@ Requestはchange_set、record、idempotency_keyを必須とする。recordはact
   "record": {
     "actor": "agent:example",
     "principal_refs": ["human:demo-owner"],
-    "source_refs": ["会話内で提示された保持期間に関するメモ"],
+    "source_refs": ["会話内で提示された保持期間に関するメモ", "conversation:approval-save-note-001"],
     "reason": "原文を保存し、対象範囲は後で整理する。"
   },
   "idempotency_key": "save-note-001"
@@ -545,7 +549,7 @@ Requestはchange_set、record、idempotency_keyを必須とする。recordはact
     "actor": "agent:demo",
     "principal_refs": ["human:demo-owner"],
     "reason": "実行結果を一回の観測として残し、合意との対応は別途照合する。",
-    "source_refs": ["run:retention-check-002"],
+    "source_refs": ["run:retention-check-002", "conversation:approval-check-002"],
     "execution_context": {"session_ref": "demo-session-002"}
   },
   "idempotency_key": "save-check-result-002"
@@ -574,7 +578,7 @@ context.basis_refsは、全検索結果を転記する欄ではない。提案�
 
 context.basis_refsでは同じtype/idに一つの現在版を指定する。完全な重複は除き、同じ対象へ異なる版を指定した場合は400 INVALID_REQUESTとする。観測した過去版はevidence.subject_refsへ記録し、この欄の現在版指定とは区別する。
 
-例は、既存の24時間の合意を、48時間の新しい合意へ全体置換する計画である。この要求が既存のユーザー指示で明確に認可され、新しい食い違いがない場合は、追加の人間確認を挟まず進められる。
+例は、既存の24時間の合意を、48時間の新しい合意へ全体置換する計画である。consultは承認前にも実行できる。呼出元は照合後の登録内容を提示し、ユーザーの明示承認を得てからapplyする。
 
 ```json
 {
@@ -732,7 +736,7 @@ consultはドメインデータを書き込まず、graph_revisionを進めな�
 | decision.actor | 必須。実行者の識別子または説明 |
 | decision.principal_refs | 任意、既定[]。空でない不透明な文字列の集合。判断・依頼に関係した人・組織等の参照で、権限検査ではない |
 | decision.execution_context | 任意。§4.4のオブジェクト。省略時は保存しない。nullは不可 |
-| decision.authority_ref | 必須。この変更を実行できるユーザー指示・過去判断の参照。短い説明も許す |
+| decision.authority_ref | 必須。提示したDB記録内容へのユーザーの明示承認の参照。短い説明も許す。一般の開発要求だけでは代用しない |
 | decision.reason | 必須。採用・変更・整理する理由 |
 | decision.semantic_review | 必須。ready / needs_user_decision。apply可能なのはreadyのみ |
 | decision.resolutions | 既定[]。発見した食い違いの扱いを記録する配列 |
@@ -746,7 +750,7 @@ resolutionsの各要素ではissue（空でない論点の説明）、source_ref
 {
   "actor": "agent:example",
   "principal_refs": ["human:demo-owner"],
-  "authority_ref": "現在の会話にある、通常ログを48時間へ変更する明示指示",
+  "authority_ref": "conversation:approval-001（提示した48時間への改訂内容をユーザーが承認）",
   "reason": "既存の保持期間の合意を、指定された期間へ全体置換する。",
   "semantic_review": "ready",
   "resolutions": []
@@ -755,13 +759,13 @@ resolutionsの各要素ではissue（空でない論点の説明）、source_ref
 
 これはdecision部分だけの例であり、完全なapplyリクエストには上表の全必須フィールドを含める。consultの応答を受けたクライアントはnormalized_requestを展開し、basis、decision、idempotency_keyを加えるだけで送信できる。
 
-既存の指示で解決している内容は、その指示をauthority_refに使える。新たな承認イベントを作るためだけの人間への確認は要求しない。authority_refの文字列だけで外部サービスの認証・権限が保証されるわけではない。
+登録内容を提示して得た明示承認をauthority_refに使う。同じ提示内容への承認は再利用できるが、一般の開発要求や方針選択だけを代用してはならない。authority_refの文字列は承認者の認証や外部サービスの権限を保証しない。
 
 ### 9.2 意味判断の責務
 
 呼出元LLMは、今回の変更に関係する本文と保存済み判断を調べる。既存合意との食い違いが見つかり、既存の指示・例外等では扱いが決まらない場合は、semantic_review=needs_user_decisionのまま人間に打診する。この状態でのapplyは409 UNRESOLVED_DECISIONで拒否する。
 
-readyは、現在の変更について未解決の判断が残っていないという呼出元の宣言である。全DBの意味を検査したという宣言ではない。コアは理由や既知の対象の構造を検証できるが、宣言の意味的な真偽を証明する機能を持たない。LLM向け使用文書と受け入れシナリオでもこの契約を検証する。
+readyは、現在の記録内容へのユーザーの明示承認を得ており、未解決の判断も残っていないという呼出元の宣言である。承認待ちの場合もneeds_user_decisionとし、applyを送信してはならない。全DBの意味を検査したという宣言ではない。コアは理由や既知の対象の構造を検証できるが、宣言の意味的な真偽を証明する機能を持たない。LLM向け使用文書と受け入れシナリオでもこの契約を検証する。
 
 既存の不整合が今回の変更に関係しない場合は、その箇所を必要に応じてquestion等へ残して進められる。全体整理の完了を採択の前提にしない。
 
@@ -862,7 +866,7 @@ verified_byの固定subject_refsはその観測版を保持したまま統合す
     "actor": "agent:demo",
     "principal_refs": ["human:demo-owner"],
     "execution_context": {"session_ref": "demo-session-002"},
-    "authority_ref": "既存の実装・検証依頼に基づく結果記録",
+    "authority_ref": "conversation:approval-verification-002（提示した実装・検証記録をユーザーが承認）",
     "reason": "記録されたテストの観点と合意を照合し、この版について検証関係を確定する。",
     "semantic_review": "ready",
     "resolutions": []
@@ -942,7 +946,7 @@ PRECONDITION_CHANGED、BASIS_CHANGED、CONTEXT_CHANGEDは409で、対象差分�
 }
 ```
 
-これはLLMへの再確認要求であり、人間の再承認要求ではない。LLMが差分を調べ、意味の選択が変わらなければ同じユーザー指示を根拠に再照合・反映できる。
+これはLLMへの再確認要求であり、エラーだけで人間の再承認を要求するものではない。LLMが差分を調べ、記録する意味内容が提示済みの承認対象と同じなら、その承認を根拠に再照合・反映できる。未承認の追加変更があれば§11.3に従って再提示する。
 
 履歴不足などで基準版以後の差分が確認できない場合は409 BASIS_UNAVAILABLEとし、新しいconsultへ戻る。現在のデータだけで「その間に変化なし」と推測しない。
 
@@ -976,6 +980,18 @@ record/decisionのprincipal_refs省略は[]へ、record.source_refsとdecision.r
 
 初期SQLite実装では、短い書き込みトランザクション内で最終検査とcommitを行う。検索や照合の間に長い書き込みロックを持たない。
 
+### 11.3 記録前のユーザー承認（呼出元の必須契約）
+
+1. save-draft/applyの呼出元は、追加・変更する仕様・案・理由・Scope・関係・artifact等をLATIS:形式でまとめて提示し、明示承認を待つ。仕様追加では「以下を仕様として追加しますがよろしいですか？」と尋ねる。
+2. 一般の開発依頼、LLM自身の推定、変更方針の選択を、未提示のDB記録への承認に読み替えない。承認前・拒否・取り消し時はsave-draft/applyを呼び出さず、DBは変更しない。検索・consultは承認前にも使える。
+3. save-draftのrecord.source_refsに承認の出所を含め、applyのdecision.authority_refには提示内容への承認を参照する。承認の待機はトランザクションの外で行う。
+4. 承認済みの同じ内容への再送や、意味内容が変わらない再照合では再承認を求めない。未承認の記録を追加したり意味内容を変えたりした場合は再提示する。
+5. 承認待ちのapplyはsemantic_review=needs_user_decisionであり、そのまま送れば既存のUNRESOLVED_DECISIONで拒否する。readyは承認取得も含む呼出元の申告で、Coreは人間の返答や自由文参照の真偽を独立に検証しない。Coreに受理されたことだけで承認済みとは扱わない。
+
+record.source_refsのJSON上の既定値[]や、既存の入力項目・保存形式は維持する。これは承認を省略してよいという意味ではない。利用側は本節を満たす必要がある。未知のapprovalフィールドや署名receiptを追加せず、既存の来歴項目を使う。
+
+ユーザーが明示したinit/restore/migrate等やデモのリセットは、その保守操作の指示に基づいて実行できる。保守操作への認可は新しい仕様を登録する承認へ流用しない。
+
 ## 12. 代表的な操作の組み立て
 
 | 用途 | change_set |
@@ -997,7 +1013,7 @@ record/decisionのprincipal_refs省略は[]へ、record.source_refsとdecision.r
 | 再検証後の対応付け | 新しいevidence artifactへのverified_byを作り、必要なら旧関係を同じapplyでretireする。過去の観測は残す |
 | 未解決事項の終了 | questionをretiredへ移し、理由と必要な解決先を来歴・関係で残す |
 
-acceptedの意味・適用を変える操作はconsult/applyを通す。save-draftで許された途中状態の整理は、毎回人間との折衝を要しない。
+acceptedの意味・適用を変える操作はconsult/applyを通す。save-draftで許された途中状態の整理でも、§11.3の記録内容への承認を得てから保存する。
 
 ## 13. エラー一覧
 

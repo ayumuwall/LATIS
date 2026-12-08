@@ -7,6 +7,7 @@ const state = {data: null, selected: null, version: null, relation: null, collap
   mode: "LIVE", generation: 0, replay: null, event: null, relationVersion: null};
 const labels = {draft: "草稿", proposed: "提案", accepted: "採択", rejected: "不採用", retired: "終了", superseded: "置換済み",
   active: "有効な関係", candidate: "候補", confirmed: "確定", current: "記録した版は一致", changed: "根拠版が変更", untracked: "対象版は未追跡", not_applicable: "版比較の対象外"};
+const kinds = {agreement: "仕様", proposal: "提案", intent: "意図", rationale: "理由", question: "問い", artifact: "成果物", task: "タスク"};
 function el(tag, text, className) {
   const node = document.createElement(tag);
   if (text !== undefined && text !== null) node.textContent = text;
@@ -17,9 +18,9 @@ function button(text, action, className) {
   const node = el("button", text, className); node.type = "button"; node.addEventListener("click", action); return node;
 }
 function badge(text) { return el("span", text, "badge"); }
-function select(id, version = null) {
+function select(id, version = null, expandScope = true) {
   state.selected = id; state.version = version; state.relation = null; state.event = null; state.latestDiff = null;
-  if (nodeById(id)?.kind === "scope") {
+  if (expandScope && nodeById(id)?.kind === "scope") {
     for (const group of M.groups(state.data)) if (group.id === id) {
       state.collapsed.delete(id); group.ancestors.forEach(parent=>state.collapsed.delete(parent));
     }
@@ -51,10 +52,31 @@ function appendReference(container,id,{prefix="",suffix="",title=null}={}) {
 }
 function referenceButton(id,action,className,options) {return appendReference(button(null,action,className),id,options);}
 function exportButton(id) {
-  const action = button("↓ Markdown",()=>exportScope(id,action),"export-button");
+  const action = button("↓ Markdown",event=>{event.stopPropagation();exportScope(id,action);},"export-button");
   action.title = `${named(id)}の合意と文脈を、表示中の版で1つの${number(id)}.mdへ書き出します。`;
   action.setAttribute("aria-label",`${named(id)}をMarkdownで書き出す`);
   return action;
+}
+function scopeHeading(group, collapsed) {
+  const heading = el("div", null, "scope-heading");
+  heading.style.paddingLeft = `${16 + group.depth * 18}px`;
+  const title = `${group.node.title}${group.reference ? "（参照）" : ""}`;
+  const toggle = button(collapsed ? "▸" : "▾", event => {
+    event.stopPropagation();
+    state.collapsed.has(group.id) ? state.collapsed.delete(group.id) : state.collapsed.add(group.id);
+    renderRows();
+  }, "scope-toggle");
+  toggle.setAttribute("aria-expanded", String(!collapsed));
+  toggle.setAttribute("aria-label", `${title}を${collapsed ? "展開" : "折り畳む"}`);
+  heading.append(toggle);
+  if (group.id) {
+    const label = referenceButton(group.id, event => {
+      event.stopPropagation();
+      select(group.id, null, false);
+    }, "scope-select", {title});
+    heading.append(label);
+  } else heading.append(el("span", title, "scope-label"));
+  return heading;
 }
 async function exportScope(id,action) {
   const data=state.data, meta=data.meta, label=M.displayNumber(data,id);
@@ -85,8 +107,7 @@ function renderRows() {
   const query = $("filter").value.normalize("NFKC").toLocaleLowerCase().trim();
   const terms = query.split(/\s+/).filter(Boolean);
   const showAll = $("all-states").checked;
-  const agreements = data.nodes.filter(n => n.kind === "agreement" && (showAll || n.lifecycle === "accepted"));
-  const visible = agreements.filter(n => M.matchesQuery(data,n,terms));
+  const visible = M.records(data,terms,showAll);
   const wanted = new Set(), container = $("rows");
   const references = new Set();
   let rowCount = 0;
@@ -110,17 +131,11 @@ function renderRows() {
     put(key, JSON.stringify([group.node, collapsed, items.length, group.depth, group.reference, state.selected === group.id, data.display_numbers[group.id]]), () => {
       const row = el("div", null, "scope-row");
       row.dataset.scopeId = group.id; row.classList.toggle("selected",state.selected === group.id);
-      const toggle = button(null, () => {
-        state.collapsed.has(group.id) ? state.collapsed.delete(group.id) : state.collapsed.add(group.id); renderRows();
-      }, "scope-toggle");
-      const title=`${group.node.title}${group.reference ? "（参照）" : ""}`;
-      toggle.append(document.createTextNode(`${collapsed ? "▸" : "▾"} `));
-      if (group.id) appendReference(toggle,group.id,{title});
-      else toggle.append(document.createTextNode(title));
-      toggle.style.paddingLeft = `${16 + group.depth * 18}px`; toggle.setAttribute("aria-expanded", String(!collapsed));
-      const info=el("div",null,"scope-info");info.append(el("span",`${items.length} AGREEMENTS`,"scope-count"));
+      if (group.id) row.addEventListener("click", () => select(group.id, null, false));
+      const info=el("div",null,"scope-info");info.append(el("span",`${items.length} 件の記録`,"scope-count"));
+      if (group.id && group.node.lifecycle !== "accepted") info.append(badge(labels[group.node.lifecycle]));
       if (group.id) info.append(exportButton(group.id));
-      row.append(toggle,info,el("span", "明示された所属のみ")); return row;
+      row.append(scopeHeading(group,collapsed),info,el("span", "明示された所属のみ")); return row;
     });
     if (collapsed) continue;
     for (const n of items) {
@@ -129,6 +144,7 @@ function renderRows() {
       const highlight = state.highlights.get(n.id);
       put(`${key}:${n.id}`, JSON.stringify([n, contexts, highlight, state.selected === n.id, data.scope_ids[n.id],data.display_numbers[n.id]]), () => {
         const row = el("div", null, "data-row"); row.dataset.nodeId = n.id;
+        row.dataset.nodeKind = n.kind;
         row.classList.toggle("selected", state.selected === n.id);
         row.classList.toggle("changed", Boolean(highlight));
         row.classList.toggle("terminal", ["retired", "rejected", "superseded"].includes(n.lifecycle));
@@ -140,7 +156,7 @@ function renderRows() {
         if (highlight && highlight !== labels[n.lifecycle]) item.append(badge(highlight));
         if (n.lifecycle !== "accepted") item.append(badge(labels[n.lifecycle]));
         item.title = named(n.id);
-        item.append(el("span", number(n.id), "object-number"), el("span", `◎ ${n.title}`, "item-title"));
+        item.append(el("span", number(n.id), "object-number"), el("span", `${kinds[n.kind]} · ${n.title}`, "item-title"));
         const context = el("div", null, "context-cell");
         for (const entry of contexts.slice(0, 3)) {
           const r = entry.relation;
@@ -155,8 +171,8 @@ function renderRows() {
   }
   for (const [key, entry] of state.rows) if (!wanted.has(key)) {entry.node.remove(); state.rows.delete(key);}
   container.querySelectorAll(".empty").forEach(node => node.remove());
-  if (!references.size) container.append(el("p", "表示条件に一致する合意はありません。", "empty"));
-  $("counts").textContent = `合意 ${references.size} / ${data.nodes.filter(n => n.kind === "agreement").length}件 · 表示 ${rowCount}行（複数所属の参照を含む） · 全${data.selection.nodes}ノード`;
+  if (!references.size) container.append(el("p", "表示条件に一致する記録はありません。", "empty"));
+  $("counts").textContent = `記録 ${references.size} / ${data.nodes.filter(n => n.kind !== "scope").length}件 · 表示 ${rowCount}行（複数所属の参照を含む） · 全${data.selection.nodes}ノード`;
 }
 function appendDiff(container, before, after) {
   if (!before || !after) return;

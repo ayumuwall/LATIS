@@ -245,6 +245,14 @@ class GraphProjectionContractTests(ContractCase):
                                 input=json.dumps(dict(before=before, draft=draft, after=after)).encode(), capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 0, (result.stdout.decode(), result.stderr.decode()))
 
+    @unittest.skipUnless(shutil.which("node"), "展示UIのJavaScript検査にNodeが必要です。")
+    def test_scope_controls_select_details_without_toggling(self):
+        self.seed()
+        result = subprocess.run(["node", str(ROOT / "tests/graph_scope_controls.test.cjs")], cwd=ROOT,
+            input=json.dumps(project(self.engine.path)).encode(), capture_output=True, timeout=20)
+        self.assertEqual(result.returncode, 0, (result.stdout.decode(), result.stderr.decode()))
+
+
 class GraphHttpTests(ContractCase):
     def test_scope_markdown_is_one_numbered_document_and_pins_the_displayed_snapshot(self):
         import re

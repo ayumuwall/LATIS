@@ -54,4 +54,25 @@ assert.throws(()=>M.validate(invalidNumbers));
 const context = M.contexts(before, normal.id);
 assert.ok(context.some(c => c.node.kind === "rationale" && c.relation.relation_kind === "supports"));
 assert.ok(M.groups(before).at(-1).id === "");
+const records = structuredClone(before);
+const kinds = {agreement:"A",proposal:"P",intent:"I",rationale:"R",question:"Q",artifact:"AR",task:"T"};
+records.nodes = records.nodes.filter(n => n.kind === "scope");
+for (const [kind,prefix] of Object.entries(kinds)) {
+  for (const placement of ["scoped", "unscoped"]) {
+    const id = `${kind}-${placement}`;
+    records.nodes.push({...normal,id,kind,title:`${kind} ${placement}`,lifecycle:kind === "proposal" ? "draft" : "accepted"});
+    records.scope_ids[id] = placement === "scoped" ? before.scope_ids[normal.id] : [];
+    records.display_numbers[id] = `${prefix}-${placement === "scoped" ? 1 : 2}`;
+  }
+}
+assert.equal(M.records(records).length, 14);
+for (const kind of Object.keys(kinds)) {
+  assert.equal(M.records(records).filter(n => n.kind === kind).length, 2);
+}
+assert.equal(M.records(records, [], false).length, 12);
+assert.deepEqual(M.records(records, ["p-2"]).map(n => n.id), ["proposal-unscoped"]);
+assert.equal(M.records(records).filter(n => records.scope_ids[n.id].length === 0).length, 7);
+records.nodes.find(n => n.id === "task-unscoped").lifecycle = "retired";
+assert.ok(M.records(records).some(n => n.id === "task-unscoped"));
+assert.equal(M.records(records, [], false).some(n => n.id === "task-unscoped"), false);
 console.log("実履歴からの同期・再送・分岐・復旧・原文差分: 合格");
